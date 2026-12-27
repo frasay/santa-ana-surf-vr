@@ -48,8 +48,13 @@ OceanEval evaluate_ocean_3d(float world_x, float world_z, float t) {
     float age = mod(t - fi * u_wave_spacing, u_set_period);
     float z_crest = u_z_spawn + age * u_wave_speed;
 
+    float dz_rc = z_crest - u_reef_origin.y;
+    float rivermouth_bowl = exp(-pow((dz_rc - 96.0) / 34.0, 2.0));
+    float cove_wedge = smoothstep(118.0, 162.0, dz_rc);
+    float bx_peel = (u_reef_origin.x - 5.0) - dz_rc / u_reef_slope + 7.5 * rivermouth_bowl - 11.0 * cove_wedge;
+
     float crest_wobble = sin(bx * 0.050 - t * 0.38 + fi * 1.8) * 0.68;
-    float wrap_offset = clamp((bx - (u_reef_origin.x - 10.0)) * 0.044, -4.6, 4.6) + crest_wobble;
+    float wrap_offset = clamp((bx - (bx_peel - 5.0)) * 0.044, -4.8, 4.8) + crest_wobble;
     float local_z_crest = z_crest - wrap_offset;
     float u = world_z - local_z_crest;
 
@@ -64,27 +69,28 @@ OceanEval evaluate_ocean_3d(float world_x, float world_z, float t) {
       continue;
     }
 
-    float bx_peel = (u_reef_origin.x - 5.0) - (z_crest - u_reef_origin.y) / u_reef_slope;
-    float shoal = smoothstep(-34.0, 12.0, z_crest - u_reef_origin.y);
+    float shoal = smoothstep(-34.0, 12.0, dz_rc);
 
     float p = bx - bx_peel;
     float crest_spill = smoothstep(-2.6, 7.8, p) * shoal;
     float pocket = exp(-pow((p + 4.4) / (14.6 * size_stretch), 2.0)) * shoal;
     float shoulder_env = smoothstep(-134.0, -16.0, p);
 
-    float section_pulse = 1.0 + 0.11 * sin(bx * 0.092 - t * 0.58 + fi * 2.1) * shoal;
+    float section_morph = 1.0 - 0.13 * rivermouth_bowl + 0.15 * cove_wedge;
+    float section_pulse = (1.0 + 0.08 * sin(bx * 0.092 - t * 0.58 + fi * 2.1) * shoal) * section_morph;
     float line_amp = mix(0.54, 1.0, shoulder_env) * section_pulse;
     line_amp += 0.19 * pocket;
     line_amp = mix(line_amp, 0.80, crest_spill * 0.62);
     float wave_amp = u_base_height * mix(0.50, 1.0, shoal) * line_amp * life_env;
 
-    float w_front = (mix(9.6, 6.3, shoal) * size_stretch) / steep;
-    w_front = mix(w_front, (5.7 * size_stretch) / steep, pocket * 0.54);
+    float section_width_scale = 1.0 + 0.22 * rivermouth_bowl - 0.12 * cove_wedge;
+    float w_front = (mix(9.6, 6.3, shoal) * size_stretch * section_width_scale) / steep;
+    w_front = mix(w_front, (5.7 * size_stretch * section_width_scale) / steep, pocket * 0.54);
     float w_back = 14.8 * size_stretch;
     float width = mix(w_back, w_front, smoothstep(-3.2, 3.2, u));
 
     float crest_bell = exp(-pow(u / width, 2.0));
-    float trough_depth = 0.22 * clamp(steep, 0.96, 1.38);
+    float trough_depth = 0.22 * clamp(steep, 0.96, 1.38) * (1.0 - 0.15 * rivermouth_bowl + 0.12 * cove_wedge);
     float trough = -trough_depth * shoal * exp(-pow((u - 1.46 * w_front) / (0.94 * w_front), 2.0));
     float peak_lift = (0.12 * steep) * pocket * exp(-pow((u - 0.24 * size_stretch) / (2.1 * size_stretch / steep), 2.0));
     float face_rib = sin(bx * 0.22 - u * 0.34 + t * 1.30) * 0.045 * crest_bell * shoal;
@@ -191,11 +197,15 @@ void main() {
   float ndotv = clamp(dot(N_rip, V), 0.0, 1.0);
   float fresnel = 0.024 + 0.976 * pow(1.0 - ndotv, 4.4);
 
-  // --- Rincon Point Seabed: Dark Cobblestones & Swaying Amber Giant-Kelp Beds ---
+  // --- Rincon Point 3-Section Seabed: Dark Cobblestones, Deeper Rivermouth Bowl & Swaying Giant Kelp ---
   float bx = v_world_pos.x * u_break_dir;
-  float bx_shelf = (u_reef_origin.x - 5.0) - (v_world_pos.z - u_reef_origin.y) / u_reef_slope;
-  float shelf_mask = smoothstep(-28.0, 11.0, bx - bx_shelf) * smoothstep(-30.0, 18.0, v_world_pos.z - u_reef_origin.y);
-  float seabed_depth = mix(13.5, 1.35, shelf_mask) + max(v_wave_height, 0.0) * 0.62;
+  float dz_bed = v_world_pos.z - u_reef_origin.y;
+  float rm_bowl = exp(-pow((dz_bed - 96.0) / 34.0, 2.0));
+  float cove_w = smoothstep(118.0, 162.0, dz_bed);
+  float bx_shelf = (u_reef_origin.x - 5.0) - dz_bed / u_reef_slope + 7.5 * rm_bowl - 11.0 * cove_w;
+  float shelf_mask = smoothstep(-28.0, 11.0, bx - bx_shelf) * smoothstep(-30.0, 18.0, dz_bed);
+  float base_depth = mix(13.5, 1.35, shelf_mask);
+  float seabed_depth = clamp(base_depth + rm_bowl * 2.4 * shelf_mask - cove_w * 0.25 * shelf_mask, 1.10, 14.0) + max(v_wave_height, 0.0) * 0.62;
 
   vec2 bed_p = p + N_rip.xz * min(seabed_depth * 0.34, 1.5);
   float cobble_a = texture2D(u_normal_map, rot2(bed_p, 0.88, 0.47) * 0.055).r;

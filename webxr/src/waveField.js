@@ -98,14 +98,30 @@ export class WaveField {
   }
 
   /**
-   * Rincon cobblestone & giant-kelp point shelf depth (meters) — mirrored in oceanMesh.js.
+   * True 3-Section Stepped Rincon Point Bathymetry (mirrored bit-for-bit in oceanMesh.js):
+   * - Indicator (dz < 60m): crisp, fast outer cobblestone point
+   * - Rivermouth (dz ~ 96m): deeper, wider mid-bay bowl where the wave softens for cutbacks & pumping
+   * - The Cove (dz > 130m): shallow wedging inside cobblestone wall that jacks back up for a fast finish
+   */
+  _rinconSectionState(z) {
+    const dz = z - this.reefOriginZ;
+    const rivermouthBowl = Math.exp(-Math.pow((dz - 96.0) / 34.0, 2.0));
+    const coveWedge = smoothstep(118.0, 162.0, dz);
+    const bxPeel = (this.reefOriginX - 5.0) - dz / this.reefSlope + 7.5 * rivermouthBowl - 11.0 * coveWedge;
+    return { dz, rivermouthBowl, coveWedge, bxPeel };
+  }
+
+  /**
+   * Rincon 3-section cobblestone & giant-kelp point shelf depth (meters) — mirrored in oceanMesh.js.
    */
   sampleReefDepth(worldX, worldZ) {
     const bx = worldX * this.breakDirection;
-    const bxShelf = (this.reefOriginX - 5.0) - (worldZ - this.reefOriginZ) / this.reefSlope;
-    const across = bx - bxShelf;
-    const shelfMask = smoothstep(-28.0, 11.0, across) * smoothstep(-30.0, 18.0, worldZ - this.reefOriginZ);
-    return lerp(13.5, 1.35, shelfMask);
+    const { dz, rivermouthBowl, coveWedge, bxPeel } = this._rinconSectionState(worldZ);
+    const across = bx - bxPeel;
+    const shelfMask = smoothstep(-28.0, 11.0, across) * smoothstep(-30.0, 18.0, dz);
+    const baseDepth = lerp(13.5, 1.35, shelfMask);
+    // Deeper cobblestone bowl at Rivermouth, shallower inside ledge at The Cove
+    return clamp(baseDepth + rivermouthBowl * 2.4 * shelfMask - coveWedge * 0.25 * shelfMask, 1.10, 14.0);
   }
 
   /**
@@ -133,8 +149,10 @@ export class WaveField {
       const age = posMod(t - i * this.waveSpacing, this.setPeriod);
       const zCrest = this.zSpawn + age * this.waveSpeed;
 
+      const { dz, rivermouthBowl, coveWedge, bxPeel } = this._rinconSectionState(zCrest);
+
       const crestWobble = Math.sin(bx * 0.050 - t * 0.38 + i * 1.8) * 0.68;
-      const wrapOffset = clamp((bx - (this.reefOriginX - 10.0)) * 0.044, -4.6, 4.6) + crestWobble;
+      const wrapOffset = clamp((bx - (bxPeel - 5.0)) * 0.044, -4.8, 4.8) + crestWobble;
       const localZCrest = zCrest - wrapOffset;
       const u = worldZ - localZCrest;
 
@@ -145,29 +163,30 @@ export class WaveField {
       const lifeEnv = entryEnv * exitEnv;
       if (lifeEnv <= 0.001) continue;
 
-      const bxPeel = (this.reefOriginX - 5.0) - (zCrest - this.reefOriginZ) / this.reefSlope;
-      const shoal = smoothstep(-34.0, 12.0, zCrest - this.reefOriginZ);
+      const shoal = smoothstep(-34.0, 12.0, dz);
 
       const p = bx - bxPeel;
       const crestSpill = smoothstep(-2.6, 7.8, p) * shoal;
       const pocket = Math.exp(-Math.pow((p + 4.4) / (14.6 * sizeStretch), 2.0)) * shoal;
       const shoulderEnv = smoothstep(-134.0, -16.0, p);
 
-      // Rincon's signature three-section breathing cadence (Indicator -> Rivermouth -> The Cove)
-      const sectionPulse = 1.0 + 0.11 * Math.sin(bx * 0.092 - t * 0.58 + i * 2.1) * shoal;
+      // True 3-section Rincon energy profile: Indicator -> softer Rivermouth bowl -> wedging Cove finish
+      const sectionMorph = 1.0 - 0.13 * rivermouthBowl + 0.15 * coveWedge;
+      const sectionPulse = (1.0 + 0.08 * Math.sin(bx * 0.092 - t * 0.58 + i * 2.1) * shoal) * sectionMorph;
       let lineAmp = lerp(0.54, 1.0, shoulderEnv) * sectionPulse;
       lineAmp += 0.19 * pocket;
       lineAmp = lerp(lineAmp, 0.80, crestSpill * 0.62);
       const waveAmp = effHeight * lerp(0.50, 1.0, shoal) * lineAmp * lifeEnv;
 
-      // Crisp offshore-groomed point wall with fast pocket & tapering shoulder
-      let wFront = (lerp(9.6, 6.3, shoal) * sizeStretch) / steep;
-      wFront = lerp(wFront, (5.7 * sizeStretch) / steep, pocket * 0.54);
+      // Rivermouth opens wider for cutbacks; The Cove steepens & wedges tightly!
+      const sectionWidthScale = 1.0 + 0.22 * rivermouthBowl - 0.12 * coveWedge;
+      let wFront = (lerp(9.6, 6.3, shoal) * sizeStretch * sectionWidthScale) / steep;
+      wFront = lerp(wFront, (5.7 * sizeStretch * sectionWidthScale) / steep, pocket * 0.54);
       const wBack = 14.8 * sizeStretch;
       const width = lerp(wBack, wFront, smoothstep(-3.2, 3.2, u));
 
       const crestBell = Math.exp(-Math.pow(u / width, 2.0));
-      const troughDepth = 0.22 * clamp(steep, 0.96, 1.38);
+      const troughDepth = 0.22 * clamp(steep, 0.96, 1.38) * (1.0 - 0.15 * rivermouthBowl + 0.12 * coveWedge);
       const trough = -troughDepth * shoal * Math.exp(-Math.pow((u - 1.46 * wFront) / (0.94 * wFront), 2.0));
       const peakLift = (0.12 * steep) * pocket * Math.exp(-Math.pow((u - 0.24 * sizeStretch) / (2.1 * sizeStretch / steep), 2.0));
       const faceRib = Math.sin(bx * 0.22 - u * 0.34 + t * 1.30) * 0.045 * crestBell * shoal;
@@ -223,7 +242,7 @@ export class WaveField {
       const age = posMod(t - i * this.waveSpacing, this.setPeriod);
       const zCrest = this.zSpawn + age * this.waveSpeed;
       if (zCrest < this.reefOriginZ - 8.0 || zCrest > this.zFadeOut - 16.0) continue;
-      const bxPeel = (this.reefOriginX - 5.0) - (zCrest - this.reefOriginZ) / this.reefSlope;
+      const { bxPeel } = this._rinconSectionState(zCrest);
       const wx = bxPeel * this.breakDirection;
       const wy = this.sampleHeight(wx, zCrest, t);
       pts.push(new THREE.Vector3(wx, wy, zCrest));
