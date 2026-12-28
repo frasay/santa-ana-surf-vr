@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 
-const MENU_ITEMS = 8;
+const MENU_ITEMS = 9;
 
 /**
  * Diegetic 3D board-nose HUD in vintage 1970s San Francisco parchment & burnt-orange palette:
@@ -62,12 +62,12 @@ export class BoardHud {
   _buildMenuPanel() {
     this._menuCanvas = document.createElement('canvas');
     this._menuCanvas.width = 660;
-    this._menuCanvas.height = 410;
+    this._menuCanvas.height = 448;
     this._menuCtx = this._menuCanvas.getContext('2d');
     this._menuTex = new THREE.CanvasTexture(this._menuCanvas);
 
     this._menuMesh = new THREE.Mesh(
-      new THREE.PlaneGeometry(1.10, 0.69),
+      new THREE.PlaneGeometry(1.12, 0.76),
       new THREE.MeshBasicMaterial({ map: this._menuTex, transparent: true, depthWrite: false })
     );
     this._menuMesh.position.set(0, 1.08, -0.55);
@@ -112,14 +112,15 @@ export class BoardHud {
   activateSelectedOption() {
     if (!this.settings) return;
     switch (this.selectedIndex) {
-      case 0: this.settings.cycleWavePreset(); break;
-      case 1: this.settings.toggleBreakDirection(); break;
-      case 2: this.settings.cycleCarveSensitivity(); break;
-      case 3: this.settings.cycleHorizonTilt(); break;
-      case 4: this.settings.toggleSong(); break;
-      case 5: this.settings.toggleSound(); break;
-      case 6: if (this.settings.cycleBoard) this.settings.cycleBoard(1); break;
-      case 7: this.toggleMenu(); break;
+      case 0: if (this.settings.toggleWaveMode) this.settings.toggleWaveMode(); break;
+      case 1: this.settings.cycleWavePreset(); break;
+      case 2: this.settings.toggleBreakDirection(); break;
+      case 3: this.settings.cycleCarveSensitivity(); break;
+      case 4: this.settings.cycleHorizonTilt(); break;
+      case 5: this.settings.toggleSong(); break;
+      case 6: this.settings.toggleSound(); break;
+      case 7: if (this.settings.cycleBoard) this.settings.cycleBoard(1); break;
+      case 8: this.toggleMenu(); break;
     }
     this._redrawMenu();
   }
@@ -127,20 +128,21 @@ export class BoardHud {
   _redrawMenu() {
     if (!this._menuCtx || !this.settings) return;
     const ctx = this._menuCtx;
-    ctx.clearRect(0, 0, 660, 410);
+    ctx.clearRect(0, 0, 660, 448);
     ctx.fillStyle = 'rgba(245, 235, 214, 0.96)';
     ctx.strokeStyle = '#2b1d12';
     ctx.lineWidth = 5;
     ctx.beginPath();
-    ctx.roundRect(8, 8, 644, 394, 14);
+    ctx.roundRect(8, 8, 644, 432, 14);
     ctx.fill();
     ctx.stroke();
 
     ctx.fillStyle = '#9c3f24';
-    ctx.font = 'bold 24px monospace';
+    ctx.font = 'bold 23px monospace';
     ctx.textAlign = 'center';
-    ctx.fillText('SANTA ANA · SURF VR — SETTINGS', 330, 42);
+    ctx.fillText('SANTA ANA · HOLLOW SCOOP PREVIEW', 330, 42);
 
+    const modeStr = this.settings.getWaveModeName ? this.settings.getWaveModeName() : 'Moving Reef Scoop';
     const breakStr = this.settings.breakDirection > 0 ? 'Right-Hander' : 'Left-Hander';
     const carveStr = `${Math.round(this.settings.carveSensitivity * 100)}%`;
     const tiltStr = this.settings.horizonTiltFactor < 0.05 ? 'Locked 0% (Comfort)' : `${Math.round(this.settings.horizonTiltFactor * 100)}%`;
@@ -148,6 +150,7 @@ export class BoardHud {
     const soundStr = this.settings.soundEnabled ? 'ON' : 'OFF (Muted)';
 
     const rows = [
+      `Wave Mode:      ${modeStr}`,
       `Point Swell:    ${this.settings.getWavePresetName()}`,
       `Point Peel:     ${breakStr}`,
       `Arm Carve Sens: ${carveStr}`,
@@ -159,7 +162,7 @@ export class BoardHud {
     ];
 
     ctx.textAlign = 'left';
-    ctx.font = 'bold 20px monospace';
+    ctx.font = 'bold 19px monospace';
     rows.forEach((row, idx) => {
       const y = 80 + idx * 36;
       if (idx === this.selectedIndex) {
@@ -174,9 +177,9 @@ export class BoardHud {
     });
 
     ctx.textAlign = 'center';
-    ctx.font = '15px monospace';
+    ctx.font = '14px monospace';
     ctx.fillStyle = '#5f4b3b';
-    ctx.fillText('Stick: Select | A/X: Change | Keys: 1 Swell, J Song, N Sound', 330, 384);
+    ctx.fillText('Stick: Select | A/X: Change | Keys: V Mode, 1 Swell, J Song', 330, 422);
     this._menuTex.needsUpdate = true;
   }
 

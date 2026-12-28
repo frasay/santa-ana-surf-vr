@@ -16,6 +16,7 @@ export const WAVE_PRESETS = [
 export class GameSettings {
   constructor() {
     this.wavePresetIndex = 1; // Rincon Classic (2.8m) default
+    this.waveMode = 'reef-scoop'; // 'reef-scoop' (Moving Semi-Barrel) | 'river-scoop' (Standing River-Mouth Scoop)
     this.breakDirection = 1.0; // +1 = Right-Hander (Rincon Point)
     this.carveSensitivity = 1.0;
     this.horizonTiltFactor = 0.0; // Locked horizon default for VR comfort
@@ -66,6 +67,19 @@ export class GameSettings {
 
   cycleWavePreset() {
     this.wavePresetIndex = (this.wavePresetIndex + 1) % WAVE_PRESETS.length;
+    this._emit();
+  }
+
+  getWaveModeId() {
+    return this.waveMode === 'river-scoop' ? 1.0 : 0.0;
+  }
+
+  getWaveModeName() {
+    return this.waveMode === 'river-scoop' ? 'Standing River Scoop' : 'Moving Reef Scoop';
+  }
+
+  toggleWaveMode() {
+    this.waveMode = this.waveMode === 'reef-scoop' ? 'river-scoop' : 'reef-scoop';
     this._emit();
   }
 

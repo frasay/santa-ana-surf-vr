@@ -83,6 +83,8 @@ const btnEnterVr = document.getElementById('btn-enter-vr');
 const btnDesktop = document.getElementById('btn-desktop');
 const floatingBar = document.getElementById('floating-bar');
 const btnReenterVr = document.getElementById('btn-reenter-vr');
+const btnMode = document.getElementById('btn-mode');
+const btnIntroMode = document.getElementById('btn-intro-mode');
 const btnWave = document.getElementById('btn-wave');
 const btnSong = document.getElementById('btn-song');
 const btnIntroSong = document.getElementById('btn-intro-song');
@@ -100,6 +102,9 @@ function syncUIWithSettings() {
   coastalAudio.setSongEnabled(settings.songEnabled);
   const soundText = settings.soundEnabled ? 'Sound: ON' : 'Sound: OFF';
   const songText = settings.songEnabled ? 'Song: ON' : 'Song: OFF';
+  const modeText = `Wave: ${settings.getWaveModeName()}`;
+  if (btnMode) btnMode.textContent = modeText;
+  if (btnIntroMode) btnIntroMode.textContent = modeText;
   if (btnSound) btnSound.textContent = soundText;
   if (btnIntroSound) {
     btnIntroSound.textContent = soundText;
@@ -119,6 +124,12 @@ initQuiverSelector(settings, (spec) => {
   trackEvent('board_selected', { board_id: spec.id, board_name: spec.name });
 });
 
+const handleModeToggle = () => {
+  settings.toggleWaveMode();
+  boardHud.showToast(`WAVE MODE: ${settings.getWaveModeName().toUpperCase()}`, 2.6);
+};
+if (btnMode) btnMode.addEventListener('click', handleModeToggle);
+if (btnIntroMode) btnIntroMode.addEventListener('click', handleModeToggle);
 if (btnWave) btnWave.addEventListener('click', () => settings.cycleWavePreset());
 if (btnSong) btnSong.addEventListener('click', () => settings.toggleSong());
 if (btnIntroSong) btnIntroSong.addEventListener('click', () => settings.toggleSong());
